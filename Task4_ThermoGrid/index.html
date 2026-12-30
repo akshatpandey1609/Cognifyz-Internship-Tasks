@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThermoGrid — 3D Thermal Converter | Cognifyz Task 4</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #080706;
+      --surface: #14110F;
+      --accent: #F59E0B;
+      --accent-soft: #FEF3C7;
+      --line: rgba(245, 158, 11, 0.24);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 15%, #1F160E 0%, var(--bg) 68%);
+      color: #F8FAFC;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+      transition: background 0.6s ease;
+    }
+    .font-heading { font-family: 'Space Grotesk', sans-serif; }
+    #webgl-bg {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      z-index: 0; pointer-events: none; opacity: 0.7;
+    }
+    .glass {
+      min-width: 0;
+      overflow: hidden;
+      background: rgba(18, 14, 11, 0.78);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--line);
+      transition: border-color 0.4s ease, box-shadow 0.4s ease;
+    }
+    .core-stage {
+      position: relative;
+      background: radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.14), rgba(6, 5, 4, 0.92) 72%);
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+        .core-stage::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(255, 255, 255, 0.025) 4px
+      );
+      pointer-events: none;
+      z-index: 2;
+    }
+    .hud-pill {
+      position: absolute;
+      background: rgba(8, 7, 6, 0.85);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(8px);
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      pointer-events: none;
+    }
+    input[type="range"] {
+      accent-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="webgl-bg"></canvas>
+  <div id="toast" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-6 lg:py-8 space-y-6">
+    <!-- Top Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--line)]">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full" style="background: var(--accent); box-shadow: 0 0 12px var(--accent);"></span>
+          <span class="text-[11px] uppercase tracking-[0.2em] font-semibold" style="color: var(--accent);">Cognifyz · Task 04 · Solar Obsidian</span>
+        </div>
+        <h1 class="font-heading text-3xl sm:text-4xl font-bold text-white tracking-tight mt-1">ThermoGrid 3D</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="copy-btn" class="glass px-3.5 py-2 rounded-lg text-xs font-medium text-white hover:opacity-90 transition">Copy Output</button>
+        <button id="reset-btn" class="px-4 py-2 rounded-lg text-xs font-semibold text-[#080706] transition" style="background: var(--accent);">Reset 25°C</button>
+      </div>
+    </header>
+
+    <!-- Main Asymmetric Split -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <!-- Left: 3D Thermal Core -->
+      <div class="lg:col-span-6 core-stage rounded-2xl p-4 min-h-[360px] flex flex-col justify-between">
+        <div class="flex items-center justify-between z-10">
+          <span class="text-[11px] uppercase tracking-[0.16em] font-semibold" style="color: var(--accent);">3D Thermal Reactor Core</span>
+          <span id="state-badge" class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-black/50 border border-[var(--line)]" style="color: var(--accent);">AMBIENT</span>
+        </div>
+
+        <canvas id="hero-3d" class="w-full h-[290px] cursor-grab active:cursor-grabbing" style="display:block;width:100%;height:290px;"></canvas>
+
+        <div class="hud-pill top-14 left-4 text-white">
+          <span id="hud-kelvin" class="font-bold" style="color: var(--accent);">298.15 K</span>
+        </div>
+        <div class="hud-pill bottom-12 right-4 text-white">
+          RPM: <span id="hud-rpm" class="font-bold" style="color: var(--accent);">1.4x</span>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] font-mono opacity-65 z-10">
+          <span>THREE.JS WEBGL · AUTO-COLOR REACTOR</span>
+          <span>Move pointer to orbit</span>
+        </div>
+      </div>
+
+      <!-- Right: Live Converter Controls -->
+      <div class="lg:col-span-6 flex flex-col gap-4">
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-heading text-lg font-bold text-white">Live Conversion Engine</h2>
+            <span class="text-[11px] font-mono opacity-65">CLI: thermo.js</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="text-[11px] uppercase tracking-wider opacity-70">Value</label>
+              <input id="temp-input" type="number" step="0.1" value="25" class="w-full mt-1 rounded-xl bg-black/45 border border-[var(--line)] px-3.5 py-2.5 text-lg font-bold font-mono text-white focus:outline-none" />
+            </div>
+            <div>
+              <label class="text-[11px] uppercase tracking-wider opacity-70">From Scale</label>
+              <select id="from-unit" class="w-full mt-1 rounded-xl bg-black/45 border border-[var(--line)] px-3 py-3 text-sm font-medium text-white focus:outline-none">
+                <option value="C" selected>Celsius (°C)</option>
+                <option value="F">Fahrenheit (°F)</option>
+                <option value="K">Kelvin (K)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] uppercase tracking-wider opacity-70">Quick Slider (°C)</label>
+              <input id="temp-slider" type="range" min="-200" max="500" value="25" class="w-full mt-3.5 cursor-pointer" />
+            </div>
+          </div>
+          <p id="err-msg" class="hidden text-xs text-rose-400 font-mono">Absolute zero limit breached (min -273.15°C / 0 K).</p>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[10px] font-mono uppercase tracking-wider opacity-70">
+              <span>Cryo (-200°C)</span>
+              <span>Ambient (25°C)</span>
+              <span>Furnace (500°C)</span>
+            </div>
+            <div class="h-2 w-full rounded-full overflow-hidden" style="background: linear-gradient(90deg, #38BDF8 0%, #60A5FA 28%, #F59E0B 48%, #FB7185 72%, #FF3B1F 100%);"></div>
+          </div>
+          <!-- Preset Pills -->
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button data-preset="-196" class="preset-btn px-3 py-1.5 rounded-lg text-[11px] bg-black/40 border border-[var(--line)] hover:border-white/50">Liquid N₂ (-196°C)</button>
+            <button data-preset="0" class="preset-btn px-3 py-1.5 rounded-lg text-[11px] bg-black/40 border border-[var(--line)] hover:border-white/50">Freezing (0°C)</button>
+            <button data-preset="25" class="preset-btn px-3 py-1.5 rounded-lg text-[11px] bg-black/40 border border-[var(--line)] hover:border-white/50">Room (25°C)</button>
+            <button data-preset="100" class="preset-btn px-3 py-1.5 rounded-lg text-[11px] bg-black/40 border border-[var(--line)] hover:border-white/50">Boiling (100°C)</button>
+            <button data-preset="400" class="preset-btn px-3 py-1.5 rounded-lg text-[11px] bg-black/40 border border-[var(--line)] hover:border-white/50">Furnace (400°C)</button>
+          </div>
+        </div>
+
+        <!-- 3 Output Readouts -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="glass rounded-2xl p-4">
+            <div class="text-[11px] opacity-65">Celsius</div>
+            <div id="out-c" class="font-heading text-xl sm:text-2xl font-bold text-white mt-1 tabular-nums break-words">25.00°C</div>
+          </div>
+          <div class="glass rounded-2xl p-4">
+            <div class="text-[11px] opacity-65">Fahrenheit</div>
+            <div id="out-f" class="font-heading text-xl sm:text-2xl font-bold mt-1 tabular-nums break-words" style="color: var(--accent);">77.00°F</div>
+          </div>
+          <div class="glass rounded-2xl p-4">
+            <div class="text-[11px] opacity-65">Kelvin</div>
+            <div id="out-k" class="font-heading text-xl sm:text-2xl font-bold text-white mt-1 tabular-nums break-words">298.15 K</div>
+          </div>
+        </div>
+
+        <!-- Recent History -->
+        <div class="glass rounded-2xl p-4 space-y-2 flex-1">
+          <div class="flex items-center justify-between text-xs font-semibold">
+            <span>Conversion Log</span>
+            <button id="clear-log" class="text-[11px] opacity-65 hover:opacity-100">Clear</button>
+          </div>
+          <div id="history-list" class="space-y-1.5 text-xs font-mono opacity-85 max-h-28 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let historyLog = [];
+    let currentColorHex = 0xF59E0B;
+    let spinSpeed = 0.01;
+
+    function toast(msg) {
+      const d = document.createElement('div');
+      d.className = 'glass px-4 py-2 rounded-xl text-xs font-medium text-white shadow-lg';
+      d.textContent = msg;
+      $('toast').appendChild(d);
+      setTimeout(() => d.remove(), 2000);
+    }
+
+    function toCelsius(val, unit) {
+      if (unit === 'C') return val;
+      if (unit === 'F') return (val - 32) * 5 / 9;
+      return val - 273.15;
+    }
+
+    function applyThermalTheme(c) {
+      let label = 'AMBIENT', hex = '#F59E0B', threeHex = 0xF59E0B, bg = '#1F160E';
+      if (c <= -50) { label = 'CRYO FREEZE'; hex = '#38BDF8'; threeHex = 0x38BDF8; bg = '#071E2E'; }
+      else if (c <= 0) { label = 'SUB-ZERO'; hex = '#60A5FA'; threeHex = 0x60A5FA; bg = '#0A1C33'; }
+      else if (c >= 200) { label = 'EXTREME LAVA'; hex = '#FF3B1F'; threeHex = 0xFF3B1F; bg = '#2A0B05'; }
+      else if (c >= 75) { label = 'HIGH HEAT'; hex = '#FB7185'; threeHex = 0xFB7185; bg = '#290E16'; }
+
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--line', hex + '44');
+      document.body.style.background = `radial-gradient(circle at 50% 15%, ${bg} 0%, #080706 68%)`;
+      $('state-badge').textContent = label;
+      currentColorHex = threeHex;
+      spinSpeed = Math.min(0.055, Math.max(0.006, 0.012 + (c + 200) / 14000));
+      $('hud-rpm').textContent = `${(spinSpeed * 100).toFixed(1)}x`;
+    }
+
+    function updateConversion(valRaw, unit, logEntry = false) {
+      const val = Number(valRaw);
+      if (Number.isNaN(val)) return;
+      const c = toCelsius(val, unit);
+      if (c < -273.15) {
+        $('err-msg').classList.remove('hidden');
+        return;
+      }
+      $('err-msg').classList.add('hidden');
+      const f = (c * 9 / 5) + 32;
+      const k = c + 273.15;
+
+      $('out-c').textContent = `${c.toFixed(2)}°C`;
+      $('out-f').textContent = `${f.toFixed(2)}°F`;
+      $('out-k').textContent = `${k.toFixed(2)} K`;
+      $('hud-kelvin').textContent = `${k.toFixed(2)} K`;
+      $('temp-slider').value = Math.max(-200, Math.min(500, Math.round(c)));
+
+      applyThermalTheme(c);
+
+      if (logEntry) {
+        const line = `${c.toFixed(1)}°C  =  ${f.toFixed(1)}°F  =  ${k.toFixed(1)} K`;
+        historyLog.unshift(line);
+        historyLog = historyLog.slice(0, 6);
+        $('history-list').innerHTML = historyLog.map(x => `<div class="py-1 border-b border-white/5">${x}</div>`).join('');
+      }
+    }
+
+    $('temp-input').oninput = () => updateConversion($('temp-input').value, $('from-unit').value, false);
+    $('temp-input').onchange = () => updateConversion($('temp-input').value, $('from-unit').value, true);
+    $('from-unit').onchange = () => updateConversion($('temp-input').value, $('from-unit').value, true);
+    $('temp-slider').oninput = () => {
+      $('from-unit').value = 'C';
+      $('temp-input').value = $('temp-slider').value;
+      updateConversion($('temp-slider').value, 'C', false);
+    };
+    document.querySelectorAll('.preset-btn').forEach(b => {
+      b.onclick = () => {
+        $('from-unit').value = 'C';
+        $('temp-input').value = b.dataset.preset;
+        updateConversion(b.dataset.preset, 'C', true);
+      };
+    });
+    $('reset-btn').onclick = () => {
+      $('from-unit').value = 'C';
+      $('temp-input').value = 25;
+      updateConversion(25, 'C', true);
+      toast('Reset to 25°C Room Ambient');
+    };
+    $('copy-btn').onclick = () => {
+      const txt = `${$('out-c').textContent} | ${$('out-f').textContent} | ${$('out-k').textContent}`;
+      navigator.clipboard?.writeText(txt);
+      toast('Copied conversion!');
+    };
+    $('clear-log').onclick = () => {
+      historyLog = [];
+      $('history-list').innerHTML = '';
+    };
+
+    // ---------- Three.js Real-Time Thermal Reactor Core + Ambient Particles ----------
+    let mx = 0, my = 0;
+    window.addEventListener('mousemove', e => {
+      mx = (e.clientX / innerWidth - 0.5) * 2;
+      my = (e.clientY / innerHeight - 0.5) * 2;
+    });
+
+    try {
+      if (window.THREE) {
+        const bgRenderer = new THREE.WebGLRenderer({ canvas: $('webgl-bg'), alpha: true, antialias: true });
+        bgRenderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+        const bgScene = new THREE.Scene();
+        const bgCam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 60);
+        bgCam.position.z = 10;
+
+        const pArr = new Float32Array(750);
+        for (let i = 0; i < 750; i += 3) {
+          pArr[i] = (Math.random() - 0.5) * 26;
+          pArr[i+1] = (Math.random() - 0.5) * 18;
+          pArr[i+2] = (Math.random() - 0.5) * 12;
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+        const pMat = new THREE.PointsMaterial({ color: currentColorHex, size: 0.085, transparent: true, opacity: 0.6 });
+        const bgPts = new THREE.Points(pGeo, pMat);
+        bgScene.add(bgPts);
+
+        const heroCanvas = $('hero-3d');
+        const heroRenderer = new THREE.WebGLRenderer({ canvas: heroCanvas, alpha: true, antialias: true });
+        heroRenderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+        const heroScene = new THREE.Scene();
+        const heroCam = new THREE.PerspectiveCamera(45, 1.4, 0.1, 50);
+        heroCam.position.z = 5.2;
+
+        const coreMat = new THREE.MeshBasicMaterial({ color: currentColorHex, wireframe: true, transparent: true, opacity: 0.92 });
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.25, 2), coreMat);
+
+        const innerMat = new THREE.MeshBasicMaterial({ color: currentColorHex, wireframe: false, transparent: true, opacity: 0.14 });
+        const innerCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.76, 1), innerMat);
+
+        const ring1Mat = new THREE.MeshBasicMaterial({ color: currentColorHex, transparent: true, opacity: 0.88 });
+        const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.032, 16, 72), ring1Mat);
+        ring1.rotation.x = Math.PI / 2.4;
+
+        const ring2Mat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.45 });
+        const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.018, 12, 72), ring2Mat);
+        ring2.rotation.x = Math.PI / 1.7;
+        ring2.rotation.y = 0.4;
+
+        const sparkCount = 180;
+        const sparkPos = new Float32Array(sparkCount * 3);
+        const sparkBaseY = new Float32Array(sparkCount);
+        for (let i = 0; i < sparkCount; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const rad = 1.45 + Math.random() * 1.45;
+          const y = (Math.random() - 0.5) * 3.4;
+          sparkPos[i * 3] = Math.cos(angle) * rad;
+          sparkPos[i * 3 + 1] = y;
+          sparkPos[i * 3 + 2] = Math.sin(angle) * rad;
+          sparkBaseY[i] = y;
+        }
+        const sparkGeo = new THREE.BufferGeometry();
+        sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+        const sparkMat = new THREE.PointsMaterial({ color: currentColorHex, size: 0.075, transparent: true, opacity: 0.85 });
+        const sparks = new THREE.Points(sparkGeo, sparkMat);
+
+        const targetColor = new THREE.Color(currentColorHex);
+        heroScene.add(innerCore, core, ring1, ring2, sparks);
+
+        function resizeAll() {
+          bgRenderer.setSize(innerWidth, innerHeight, false);
+          bgCam.aspect = innerWidth / innerHeight;
+          bgCam.updateProjectionMatrix();
+          const hr = heroCanvas.getBoundingClientRect();
+          const w = Math.max(1, Math.floor(hr.width || 420));
+          const h = Math.max(1, Math.floor(hr.height || 290));
+          heroRenderer.setSize(w, h, false);
+          heroCam.aspect = w / h;
+          heroCam.updateProjectionMatrix();
+        }
+        window.addEventListener('resize', resizeAll);
+        requestAnimationFrame(resizeAll);
+
+        (function loop() {
+          requestAnimationFrame(loop);
+          targetColor.setHex(currentColorHex);
+          coreMat.color.lerp(targetColor, 0.08);
+          innerMat.color.lerp(targetColor, 0.08);
+          ring1Mat.color.lerp(targetColor, 0.08);
+          sparkMat.color.lerp(targetColor, 0.08);
+          pMat.color.lerp(targetColor, 0.08);
+
+          const pulse = 1 + Math.sin(performance.now() * 0.0045) * (0.04 + spinSpeed * 1.4);
+          core.scale.setScalar(pulse);
+          innerCore.scale.setScalar(0.96 + Math.cos(performance.now() * 0.006) * 0.05);
+
+          const sAttr = sparkGeo.attributes.position;
+          const dirSign = currentColorHex === 0x38BDF8 || currentColorHex === 0x60A5FA ? -1 : 1;
+          for (let i = 0; i < sparkCount; i++) {
+            let y = sAttr.getY(i) + dirSign * (0.008 + spinSpeed * 0.45);
+            if (y > 1.9) y = -1.9;
+            if (y < -1.9) y = 1.9;
+            sAttr.setY(i, y);
+          }
+          sAttr.needsUpdate = true;
+
+          bgPts.rotation.y += spinSpeed * 0.12;
+          bgPts.rotation.x = my * 0.06;
+          bgRenderer.render(bgScene, bgCam);
+
+          core.rotation.y += spinSpeed;
+          core.rotation.x += (my * 0.55 - core.rotation.x) * 0.05;
+          innerCore.rotation.y -= spinSpeed * 0.6;
+          ring1.rotation.z -= spinSpeed * 1.1;
+          ring1.rotation.y += (mx * 0.6 - ring1.rotation.y) * 0.05;
+          ring2.rotation.z += spinSpeed * 0.7;
+          ring2.rotation.x = Math.PI / 1.7 + Math.sin(performance.now() * 0.0015) * 0.15;
+          heroRenderer.render(heroScene, heroCam);
+        })();
+      }
+    } catch (e) {
+      console.warn('WebGL fallback:', e);
+    }
+
+    updateConversion(25, 'C', true);
+  </script>
+</body>
+</html>

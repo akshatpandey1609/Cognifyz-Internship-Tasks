@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultLedger IO — Cognifyz Task 05</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #070A0F;
+      --card: #0F141C;
+      --card-2: #151C28;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #F1F5F9;
+      --muted: #94A3B8;
+      --green: #10B981;
+      --green-dark: #059669;
+      --red: #EF4444;
+      --red-dark: #DC2626;
+      --gold: #F59E0B;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(16, 185, 129, 0.11), transparent 42%),
+        radial-gradient(circle at 82% 18%, rgba(239, 68, 68, 0.09), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .font-heading { font-family: 'Space Grotesk', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+    /* Subtle Animated Background Grid + Floating Particles */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .panel {
+      background: rgba(15, 20, 28, 0.88);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Interactive 3D Vault Stage */
+    .vault-stage {
+      position: relative;
+      height: 360px;
+      border-radius: 20px;
+      background: radial-gradient(circle at 50% 45%, #161F2D 0%, #090D14 75%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 900px;
+    }
+
+    /* Vault Outer Frame */
+    .vault-body {
+      position: relative;
+      width: 228px;
+      height: 228px;
+      border-radius: 26px;
+      background: linear-gradient(145deg, #1E2736, #0C1118);
+      border: 3px solid #334155;
+      box-shadow:
+        inset 0 0 36px rgba(0, 0, 0, 0.85),
+        0 22px 45px rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-style: preserve-3d;
+      animation: vaultFloat 4.8s ease-in-out infinite;
+    }
+    @keyframes vaultFloat {
+      0%, 100% { transform: translateY(0px) rotateX(2deg) rotateY(-4deg); }
+      50% { transform: translateY(-9px) rotateX(-2deg) rotateY(4deg); }
+    }
+
+    /* Glowing Interior Cavity (Visible when door opens) */
+    .vault-interior {
+      width: 184px;
+      height: 184px;
+      border-radius: 16px;
+      background: radial-gradient(circle at 50% 50%, #1F2937 0%, #05070A 80%);
+      border: 2px solid #1E293B;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      transition: box-shadow 0.4s ease;
+    }
+    .vault-stage.state-in .vault-interior {
+      box-shadow: inset 0 0 40px rgba(16, 185, 129, 0.65);
+    }
+    .vault-stage.state-out .vault-interior {
+      box-shadow: inset 0 0 40px rgba(239, 68, 68, 0.65);
+    }
+
+    /* Stacked Bars Inside Vault */
+    .vault-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      align-items: center;
+      opacity: 0.9;
+    }
+    .gold-bar {
+      width: 68px;
+      height: 14px;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #B45309, #FBBF24, #D97706);
+      border: 1px solid #FDE68A;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    }
+
+    /* Hinged Animated Vault Door */
+    .vault-door {
+      position: absolute;
+      inset: 14px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #2B3648, #141B26);
+      border: 2px solid #64748B;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255,255,255,0.18);
+      transform-origin: left center;
+      transform: rotateY(0deg);
+      transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+    }
+    .vault-stage.door-open .vault-door {
+      transform: rotateY(-108deg);
+    }
+
+    /* Spinning Lock Wheel on Door */
+    .lock-wheel {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      border: 7px solid #CBD5E1;
+      background: radial-gradient(circle, #334155 0%, #0F172A 100%);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 18px rgba(0, 0, 0, 0.8), inset 0 0 10px rgba(0,0,0,0.7);
+      transition: transform 0.55s ease-in-out, border-color 0.3s ease;
+    }
+    .vault-stage.door-open .lock-wheel {
+      transform: rotate(180deg);
+    }
+    .vault-stage.state-in .lock-wheel { border-color: var(--green); }
+    .vault-stage.state-out .lock-wheel { border-color: var(--red); }
+
+    .spoke {
+      position: absolute;
+      width: 84px;
+      height: 6px;
+      border-radius: 4px;
+      background: #94A3B8;
+    }
+    .spoke:nth-child(2) { transform: rotate(60deg); }
+    .spoke:nth-child(3) { transform: rotate(120deg); }
+    .wheel-hub {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #F59E0B;
+      border: 2px solid #FEF3C7;
+      z-index: 2;
+    }
+
+    /* Hinge Pins */
+    .hinge {
+      position: absolute;
+      left: -6px;
+      width: 10px;
+      height: 28px;
+      border-radius: 4px;
+      background: #94A3B8;
+      border: 1px solid #1E293B;
+    }
+    .hinge.top { top: 28px; }
+    .hinge.bot { bottom: 28px; }
+
+    /* Flying Money Bills Layer */
+    .money-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+      overflow: hidden;
+    }
+    .bill {
+      position: absolute;
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.45);
+      will-change: transform, opacity;
+    }
+    .bill-in {
+      background: linear-gradient(135deg, #10B981, #047857);
+      border: 1px solid #6EE7B7;
+      color: #ECFDF5;
+    }
+    .bill-out {
+      background: linear-gradient(135deg, #EF4444, #B91C1C);
+      border: 1px solid #FCA5A5;
+      color: #FEF2F2;
+    }
+
+    @keyframes flyIn {
+      0% { transform: translate(var(--sx), var(--sy)) rotate(var(--sr)) scale(1.1); opacity: 0; }
+      18% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { transform: translate(0px, 0px) rotate(0deg) scale(0.32); opacity: 0; }
+    }
+    @keyframes flyOut {
+      0% { transform: translate(0px, 0px) rotate(0deg) scale(0.35); opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { transform: translate(var(--ex), var(--ey)) rotate(var(--er)) scale(1.1); opacity: 0; }
+    }
+
+    /* High-Contrast Buttons */
+    .btn-in {
+      background: linear-gradient(180deg, var(--green), var(--green-dark));
+      color: #FFFFFF;
+      font-weight: 700;
+      border: 1px solid #34D399;
+      box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+    }
+    .btn-in:hover { filter: brightness(1.08); }
+
+    .btn-out {
+      background: linear-gradient(180deg, var(--red), var(--red-dark));
+      color: #FFFFFF;
+      font-weight: 700;
+      border: 1px solid #F87171;
+      box-shadow: 0 6px 18px rgba(239, 68, 68, 0.35);
+    }
+    .btn-out:hover { filter: brightness(1.08); }
+
+    .toggle-in-active {
+      background: #10B981 !important;
+      color: #FFFFFF !important;
+      border-color: #34D399 !important;
+    }
+    .toggle-out-active {
+      background: #EF4444 !important;
+      color: #FFFFFF !important;
+      border-color: #F87171 !important;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <div id="toast" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-6 lg:py-8 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <span class="text-[11px] uppercase tracking-[0.2em] font-semibold text-slate-300">Cognifyz · Task 05 · Persistent File CRUD</span>
+        </div>
+        <h1 class="font-heading text-3xl sm:text-4xl font-bold text-white tracking-tight mt-0.5">VaultLedger IO</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="panel px-4 py-2 rounded-xl text-xs font-mono">
+          NET RESERVE: <span id="net-reserve" class="font-bold text-amber-400 text-sm tabular-nums">₹45,250</span>
+        </div>
+        <button id="export-btn" class="panel px-4 py-2 rounded-xl text-xs font-semibold text-white hover:bg-white/10 transition">
+          Export ledger.json
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split Layout -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <!-- Left: Animated Vault -->
+      <div class="lg:col-span-5 panel rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Interactive Cash Vault</span>
+          <span id="vault-status" class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-slate-800 border border-white/10 text-emerald-400">LOCKED</span>
+        </div>
+
+        <div id="vault-stage" class="vault-stage">
+          <div class="vault-body">
+            <div class="vault-interior">
+              <div class="vault-stack">
+                <div class="gold-bar"></div>
+                <div class="gold-bar"></div>
+                <div class="gold-bar"></div>
+                <div class="gold-bar"></div>
+              </div>
+            </div>
+            <div class="vault-door">
+              <div class="hinge top"></div>
+              <div class="hinge bot"></div>
+              <div class="lock-wheel">
+                <div class="spoke"></div>
+                <div class="spoke"></div>
+                <div class="spoke"></div>
+                <div class="wheel-hub"></div>
+              </div>
+            </div>
+          </div>
+          <div id="money-layer" class="money-layer"></div>
+        </div>
+
+        <!-- Quick Demo Trigger Buttons -->
+        <div class="grid grid-cols-2 gap-3">
+          <button id="demo-in" type="button" class="btn-in py-2.5 rounded-xl text-xs transition">+ Test IN Animation</button>
+          <button id="demo-out" type="button" class="btn-out py-2.5 rounded-xl text-xs transition">- Test OUT Animation</button>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 border-t border-white/10">
+          <span>ACTIVE ENTRIES: <strong id="hud-count" class="text-white">8</strong></span>
+          <span>FILE: ledger.json (SYNCED)</span>
+        </div>
+      </div>
+
+      <!-- Right: CRUD Engine + Table -->
+      <div class="lg:col-span-7 flex flex-col gap-4 min-w-0">
+        <form id="tx-form" class="panel rounded-2xl p-4 sm:p-5 space-y-4" novalidate>
+          <input type="hidden" id="edit-id" />
+          <div class="flex items-center justify-between">
+            <h2 class="font-heading text-lg font-bold text-white">Record Transaction</h2>
+            <span class="text-[11px] font-mono text-slate-400">Node CLI: ledger.js</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-6">
+              <label class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">Entry Title *</label>
+              <input id="tx-title" type="text" placeholder="e.g., WOCS 2026 Stipend"
+                class="w-full rounded-xl bg-[#090D14] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-emerald-400" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">Type</label>
+              <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-[#090D14] p-1 border border-white/15">
+                <button type="button" data-type="IN" class="type-btn rounded-lg py-1.5 text-xs font-bold border border-transparent text-slate-400 transition">IN</button>
+                <button type="button" data-type="OUT" class="type-btn rounded-lg py-1.5 text-xs font-bold border border-transparent text-slate-400 transition">OUT</button>
+              </div>
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">Amount (₹) *</label>
+              <input id="tx-amount" type="number" min="1" placeholder="5000"
+                class="w-full rounded-xl bg-[#090D14] border border-white/15 px-3.5 py-2.5 text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-emerald-400" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-6">
+              <label class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">Category</label>
+              <select id="tx-cat" class="w-full rounded-xl bg-[#090D14] border border-white/15 px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-400">
+                <option value="Revenue / Expense">Revenue / Expense</option>
+                <option value="Grant / Stipend">Grant / Stipend</option>
+                <option value="Cloud / Infra">Cloud / Infra</option>
+                <option value="Hackathon / Ops">Hackathon / Ops</option>
+              </select>
+            </div>
+            <div class="sm:col-span-6 flex gap-2">
+              <button id="submit-btn" type="submit" class="btn-in flex-1 px-4 py-2.5 rounded-xl text-xs transition">
+                + Deposit Money (IN)
+              </button>
+              <button id="cancel-edit" type="button" class="hidden panel px-3.5 py-2.5 rounded-xl text-xs text-white">Cancel</button>
+            </div>
+          </div>
+          <p id="form-err" class="hidden text-xs text-rose-400 font-mono">Enter a valid title (min 2 chars) and amount &gt; 0.</p>
+        </form>
+
+        <!-- Ledger Table -->
+        <div class="panel rounded-2xl flex-1 flex flex-col justify-between overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-white/10 bg-[#0A0E15] uppercase tracking-wider text-[10px] text-slate-400">
+                <tr>
+                  <th class="py-3 px-4">#</th>
+                  <th class="py-3 px-4">Description</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Amount</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-rows" class="divide-y divide-white/5"></tbody>
+            </table>
+          </div>
+          <div class="px-4 py-3 bg-[#0A0E15] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+            <span>Atomic write: <span class="text-emerald-400">ledger.json.tmp &rarr; ledger.json [OK]</span></span>
+            <span id="last-write">Last Write: synced</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'vaultledger_io_final_v6';
+    const $ = (id) => document.getElementById(id);
+    let txType = 'IN';
+    let animTimer = null;
+
+    let rows = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || [
+      { id: 501, title: 'WOCS 2026 Contributor Grant', type: 'IN', amount: 25000, category: 'Grant / Stipend' },
+      { id: 502, title: 'Domain & Hosting Renewal', type: 'OUT', amount: 8500, category: 'Cloud / Infra' },
+      { id: 503, title: 'Sprint Server Reserve', type: 'IN', amount: 15000, category: 'Hackathon / Ops' },
+      { id: 504, title: 'API Gateway Billing', type: 'OUT', amount: 3250, category: 'Cloud / Infra' },
+      { id: 505, title: 'Cloud Credits Allocation', type: 'IN', amount: 10000, category: 'Cloud / Infra' },
+      { id: 506, title: 'Security Audit Fee', type: 'OUT', amount: 2000, category: 'Revenue / Expense' },
+      { id: 507, title: 'Open Source Bounty', type: 'IN', amount: 6000, category: 'Grant / Stipend' },
+      { id: 508, title: 'Backup Storage Tier', type: 'OUT', amount: 2000, category: 'Cloud / Infra' },
+    ];
+
+    const fmtINR = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
+
+    function toast(msg, color = 'text-emerald-300') {
+      const d = document.createElement('div');
+      d.className = `panel px-4 py-2 rounded-xl text-xs font-medium ${color}`;
+      d.textContent = msg;
+      $('toast').appendChild(d);
+      setTimeout(() => d.remove(), 2200);
+    }
+
+    function setType(t) {
+      txType = t;
+      document.querySelectorAll('.type-btn').forEach((b) => {
+        const isTarget = b.dataset.type === t;
+        b.classList.remove('toggle-in-active', 'toggle-out-active');
+        if (isTarget) b.classList.add(t === 'IN' ? 'toggle-in-active' : 'toggle-out-active');
+      });
+      const submitBtn = $('submit-btn');
+      const editId = $('edit-id').value;
+      if (t === 'IN') {
+        submitBtn.className = 'btn-in flex-1 px-4 py-2.5 rounded-xl text-xs transition';
+        submitBtn.textContent = editId ? `Update IN #${editId}` : '+ Deposit Money (IN)';
+      } else {
+        submitBtn.className = 'btn-out flex-1 px-4 py-2.5 rounded-xl text-xs transition';
+        submitBtn.textContent = editId ? `Update OUT #${editId}` : '- Withdraw Money (OUT)';
+      }
+    }
+    document.querySelectorAll('.type-btn').forEach((b) => (b.onclick = () => setType(b.dataset.type)));
+
+    function triggerVaultAnimation(type, amount) {
+      const stage = $('vault-stage');
+      const layer = $('money-layer');
+      const status = $('vault-status');
+
+      clearTimeout(animTimer);
+      layer.innerHTML = '';
+      stage.classList.remove('state-in', 'state-out', 'door-open');
+
+      stage.classList.add(type === 'IN' ? 'state-in' : 'state-out');
+      status.textContent = type === 'IN' ? 'OPENING · DEPOSITING' : 'OPENING · WITHDRAWING';
+      status.className = `font-mono text-[11px] px-2.5 py-1 rounded-full bg-slate-800 border ${type === 'IN' ? 'border-emerald-500/60 text-emerald-400' : 'border-red-500/60 text-red-400'}`;
+
+      // Open vault door
+      requestAnimationFrame(() => stage.classList.add('door-open'));
+
+      // Spawn flying cash notes
+      const cx = stage.clientWidth / 2;
+      const cy = stage.clientHeight / 2;
+      const count = 9;
+      for (let i = 0; i < count; i++) {
+        const bill = document.createElement('div');
+        bill.className = `bill ${type === 'IN' ? 'bill-in' : 'bill-out'}`;
+        bill.textContent = type === 'IN' ? `+${fmtINR(Math.round(amount / count) || 500)}` : `-${fmtINR(Math.round(amount / count) || 500)}`;
+        bill.style.left = `${cx - 32}px`;
+        bill.style.top = `${cy - 12}px`;
+
+        const angle = (Math.random() - 0.5) * Math.PI * 1.4;
+        const dist = 125 + Math.random() * 55;
+        const dx = `${Math.round(Math.cos(angle) * dist)}px`;
+        const dy = `${Math.round((Math.random() - 0.5) * 180)}px`;
+        const rot = `${Math.round((Math.random() - 0.5) * 50)}deg`;
+
+        if (type === 'IN') {
+          bill.style.setProperty('--sx', dx);
+          bill.style.setProperty('--sy', dy);
+          bill.style.setProperty('--sr', rot);
+          bill.style.animation = `flyIn 0.85s ease-in ${i * 0.06}s forwards`;
+        } else {
+          bill.style.setProperty('--ex', dx);
+          bill.style.setProperty('--ey', dy);
+          bill.style.setProperty('--er', rot);
+          bill.style.animation = `flyOut 0.85s ease-out ${i * 0.06}s forwards`;
+        }
+        layer.appendChild(bill);
+      }
+
+      animTimer = setTimeout(() => {
+        stage.classList.remove('door-open', 'state-in', 'state-out');
+        status.textContent = 'LOCKED';
+        status.className = 'font-mono text-[11px] px-2.5 py-1 rounded-full bg-slate-800 border border-white/10 text-emerald-400';
+      }, 1550);
+    }
+
+    $('demo-in').onclick = () => triggerVaultAnimation('IN', 5000);
+    $('demo-out').onclick = () => triggerVaultAnimation('OUT', 2500);
+
+    function render() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      const net = rows.reduce((s, r) => s + (r.type === 'IN' ? r.amount : -r.amount), 0);
+      $('net-reserve').textContent = (net < 0 ? '-' : '') + fmtINR(Math.abs(net));
+      $('net-reserve').className = `font-bold text-sm tabular-nums ${net >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+      $('hud-count').textContent = rows.length;
+
+      $('ledger-rows').innerHTML = rows.map((r) => `
+        <tr class="hover:bg-white/[0.03] transition">
+          <td class="py-3 px-4 font-mono text-slate-500">#${r.id}</td>
+          <td class="py-3 px-4 font-medium text-white">${r.title}</td>
+          <td class="py-3 px-4">
+            <span class="px-2.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${r.type === 'IN' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-red-500/20 text-red-400 border border-red-500/40'}">${r.type}</span>
+          </td>
+          <td class="py-3 px-4 font-mono tabular-nums font-semibold ${r.type === 'IN' ? 'text-emerald-300' : 'text-red-300'}">${r.type === 'IN' ? '+' : '-'}${fmtINR(r.amount)}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+            <button onclick="startEdit(${r.id})" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 border border-white/10">Edit</button>
+            <button onclick="removeRow(${r.id})" class="px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 text-[11px] text-red-200 border border-red-500/40">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    window.startEdit = (id) => {
+      const r = rows.find((x) => x.id === id);
+      if (!r) return;
+      $('edit-id').value = r.id;
+      $('tx-title').value = r.title;
+      $('tx-amount').value = r.amount;
+      $('tx-cat').value = r.category || 'Revenue / Expense';
+      setType(r.type);
+      $('cancel-edit').classList.remove('hidden');
+    };
+
+    window.removeRow = (id) => {
+      const r = rows.find((x) => x.id === id);
+      rows = rows.filter((x) => x.id !== id);
+      $('last-write').textContent = `Last Write: deleted #${id}`;
+      triggerVaultAnimation('OUT', r ? r.amount : 1000);
+      toast(`Removed #${id}`, 'text-red-300');
+      render();
+    };
+
+    $('cancel-edit').onclick = () => {
+      $('tx-form').reset();
+      $('edit-id').value = '';
+      $('cancel-edit').classList.add('hidden');
+      $('form-err').classList.add('hidden');
+      setType('IN');
+    };
+
+    $('tx-form').onsubmit = (e) => {
+      e.preventDefault();
+      const title = $('tx-title').value.trim();
+      const amount = Number($('tx-amount').value);
+      const category = $('tx-cat').value;
+      if (title.length < 2 || !(amount > 0)) {
+        $('form-err').classList.remove('hidden');
+        return;
+      }
+      $('form-err').classList.add('hidden');
+
+      const editId = Number($('edit-id').value);
+      if (editId) {
+        const target = rows.find((x) => x.id === editId);
+        if (target) Object.assign(target, { title, type: txType, amount, category });
+        $('last-write').textContent = `Last Write: updated #${editId}`;
+        toast(`Updated #${editId}`, txType === 'IN' ? 'text-emerald-300' : 'text-red-300');
+      } else {
+        const nextId = rows.length ? Math.max(...rows.map((x) => x.id)) + 1 : 501;
+        rows.unshift({ id: nextId, title, type: txType, amount, category });
+        $('last-write').textContent = `Last Write: committed #${nextId}`;
+        toast(txType === 'IN' ? `Deposited ${fmtINR(amount)}` : `Withdrew ${fmtINR(amount)}`, txType === 'IN' ? 'text-emerald-300' : 'text-red-300');
+      }
+      triggerVaultAnimation(txType, amount);
+      $('cancel-edit').click();
+      render();
+    };
+
+    $('export-btn').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }));
+      a.download = 'ledger.json';
+      a.click();
+      toast('Exported ledger.json', 'text-emerald-300');
+    };
+
+    // Background Floating Gold Coins & Subtle Grid Motion
+    const bgCanvas = $('bg-canvas');
+    const ctx = bgCanvas.getContext('2d');
+    let coins = [];
+    function initBg() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+      coins = Array.from({ length: 24 }, () => ({
+        x: Math.random() * bgCanvas.width,
+        y: Math.random() * bgCanvas.height,
+        r: Math.random() * 8 + 7,
+        vx: (Math.random() - 0.5) * 0.35,
+        vy: -(Math.random() * 0.45 + 0.18),
+        phase: Math.random() * Math.PI * 2,
+        spin: Math.random() * 0.035 + 0.015,
+        alpha: Math.random() * 0.35 + 0.25
+      }));
+    }
+    function drawBg() {
+      ctx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < bgCanvas.width; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, bgCanvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < bgCanvas.height; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(bgCanvas.width, y); ctx.stroke();
+      }
+      coins.forEach((c) => {
+        c.x += c.vx;
+        c.y += c.vy;
+        c.phase += c.spin;
+        if (c.x < -20) c.x = bgCanvas.width + 20;
+        if (c.x > bgCanvas.width + 20) c.x = -20;
+        if (c.y < -25) {
+          c.y = bgCanvas.height + 25;
+          c.x = Math.random() * bgCanvas.width;
+        }
+        const scaleX = Math.max(0.18, Math.abs(Math.cos(c.phase)));
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.globalAlpha = c.alpha;
+
+        // Coin outer metallic gold rim
+        ctx.beginPath();
+        ctx.ellipse(0, 0, c.r * scaleX, c.r, 0, 0, Math.PI * 2);
+        const grad = ctx.createLinearGradient(-c.r, -c.r, c.r, c.r);
+        grad.addColorStop(0, '#FEF08A');
+        grad.addColorStop(0.5, '#F59E0B');
+        grad.addColorStop(1, '#B45309');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = '#FDE68A';
+        ctx.stroke();
+
+        // Inner ₹ emblem when facing forward
+        if (scaleX > 0.45) {
+          ctx.fillStyle = 'rgba(120, 53, 15, 0.85)';
+          ctx.font = `bold ${Math.round(c.r * 1.15)}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('₹', 0, 1);
+        }
+        ctx.restore();
+      });
+      requestAnimationFrame(drawBg);
+    }
+    window.addEventListener('resize', initBg);
+    initBg();
+    drawBg();
+
+    setType('IN');
+    render();
+  </script>
+</body>
+</html>
